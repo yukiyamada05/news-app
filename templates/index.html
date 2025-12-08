@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI News Classifier</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <h1>AI News Classifier</h1>
+            <p>Powered by Gemini API</p>
+        </header>
+
+        <div class="category-selector">
+            <button class="category-btn active" onclick="changeCategory('wired')">WIRED JP (総合テクノロジー)</button>
+            <button class="category-btn" onclick="changeCategory('gizmodo')">GIZMODO JP (ガジェット・科学)</button>
+            <button class="category-btn" onclick="changeCategory('business')">ITmedia ビジネス (ビジネス)</button>
+        </div>
+
+        <div id="news-grid" class="news-grid">
+            <!-- News items will be injected here -->
+            <div class="loading">Loading news...</div>
+        </div>
+    </div>
+
+    <script>
+        let currentCategory = 'wired';
+
+        async function fetchNews(category) {
+            const grid = document.getElementById('news-grid');
+            grid.innerHTML = '<div class="loading">Loading news...</div>';
+
+            try {
+                const response = await fetch(`/api/news?category=${category}`);
+                const articles = await response.json();
+
+                grid.innerHTML = '';
+
+                if (articles.error) {
+                    grid.innerHTML = `<div class="error">${articles.error}</div>`;
+                    return;
+                }
+
+                for (const article of articles) {
+                    const card = document.createElement('div');
+                    card.className = 'news-card';
+
+                    // Create card content
+                    let imageHtml = '';
+                    if (article.image) {
+                        imageHtml = `<div class="card-image" style="background-image: url('${article.image}')"></div>`;
+                    }
+
+                    card.innerHTML = `
+                        ${imageHtml}
+                        <div class="card-content">
+                            <div class="card-date">${new Date(article.published).toLocaleDateString()}</div>
+                            <h3 class="card-title"><a href="${article.link}" target="_blank">${article.title}</a></h3>
+                            <div class="tags-container" id="tags-${btoa(article.link).substring(0, 10)}">
+                                <span class="tag-loading">Generating tags...</span>
+                            </div>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+
+                    // Fetch tags asynchronously
+                    fetchTags(article.title + " " + article.summary, `tags-${btoa(article.link).substring(0, 10)}`);
+                }
+            } catch (e) {
+                grid.innerHTML = `<div class="error">Failed to load news: ${e.message}</div>`;
+            }
+        }
+
+        async function fetchTags(text, elementId) {
+            try {
+                const response = await fetch('/api/tag', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: text })
+                });
+                const data = await response.json();
+
+                const container = document.getElementById(elementId);
+                if (data.tags) {
+                    container.innerHTML = data.tags.map(tag => `<span class="tag">${tag}</span>`).join('');
+                } else {
+                    container.innerHTML = '';
+                }
+            } catch (e) {
+                console.error("Tag generation failed", e);
+                const container = document.getElementById(elementId);
+                if (container) container.innerHTML = '';
+            }
+        }
+
+        function changeCategory(category) {
+            currentCategory = category;
+
+            // Update buttons
+            document.querySelectorAll('.category-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.getAttribute('onclick').includes(category)) {
+                    btn.classList.add('active');
+                }
+            });
+
+            fetchNews(category);
+        }
+
+        // Initial load
+        fetchNews(currentCategory);
+    </script>
+</body>
+
+</html>
